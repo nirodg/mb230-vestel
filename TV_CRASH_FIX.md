@@ -68,6 +68,25 @@ Payload v3.12 jailbreak: telnet root shell on **:23** (nc fallback **:2323**),
 OTA killer, stock aurora fully working. The ap0 shim was never touched, so only
 `/conf` needed restoring.
 
+### Post-restore steps (things the v312 image predates)
+
+The `conf_v312.ubifs` image is from **Nov 15** — it does NOT contain the
+OTA killer or the `/conf/opentv-port` tools (both were installed Nov 16).
+After every v312 restore, re-do:
+
+1. **OTA killer** — upload `ota-killer/install.sh` + `ota-killer.sh` to `/tmp`
+   and run `sh install.sh` (re-adds its guarded hook to `opentv_payload`,
+   starts the keeper, denies `V.0.51.52.5`).
+2. **`/conf/opentv-port` tools** — re-upload `mempatch`, `otv_port`,
+   `send_cmd`, `send_key`, `ndal_wdt_keep`, `run-on-tv.sh` (the launcher's
+   input tap needs `/conf/opentv-port/mempatch`).
+3. Do **NOT** re-add any launcher boot hook until re-validated (see §5).
+
+> Upload trick when the TV is on **WiFi** (client isolation blocks TV→PC):
+> push files over the telnet connection itself — base64 chunks via
+> `tvsh.push_b64` (`/tmp/opencode/tvsh.py`), MD5-verify each file on the TV.
+> There's a ready script: `/tmp/opencode/restore_conf_tools.py`.
+
 ### Why it's safe
 
 Writes only `apdat0` (`/conf`, a writable data volume). XBOOT/SECOS/U-Boot/
