@@ -70,9 +70,9 @@ payload: opentv_payload.c
 clean:
 	rm -f opentv_fbshow opentv_launcher
 
-# aurora.elf — Track-B first payload (static ARM, framebuffer + env log).
-# Build in the glibc-2.23 container (see stage1/uboot/README.md) or with a
-# host armhf toolchain. Static => no glibc/libmali dependency.
+# aurora.elf — drop-in supervisor (T1 crash-guard + T2 our-UI-is-idtv).
+# Static => no glibc/libmali dependency. Build in the glibc-2.23 container
+# (see stage1/uboot/README.md) or with a host armhf toolchain.
 aurora.elf: aurora.c
 	$(CC) $(ARMFLAGS) -static $< -o aurora.elf
 	$(CROSS_COMPILE)strip aurora.elf 2>/dev/null || true
