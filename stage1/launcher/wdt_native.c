@@ -3,7 +3,7 @@
  * RE finding (Ghidra decomp of libNDAL_EX.so NDAL_VideoExt_STBC_FreshWDT) +
  * on-device hold test: the stock aurora kicks the platform watchdog (kernel
  * thread [PLAT_WDT]) with a V4L2 extended-control ioctl on /dev/video28:
- *   ioctl(fd, 0xc0185647 /* G_EXT_CTRLS */, {ctrl_class=0x0f170000, count=1,
+ *   ioctl(fd, 0xc0185647 (G_EXT_CTRLS), {ctrl_class=0x0f170000, count=1,
  *        controls=[{id=0x0f170f0e, size=1, ptr->0}]})
  *
  * VERIFIED: killing aurora + running this keeper on /dev/video28 keeps the TV
