@@ -1,13 +1,17 @@
-/* stage1/launcher/wdt_native.c — native MCU/STBC watchdog keeper (no NDAL).
+/* stage1/launcher/wdt_native.c — native PLAT_WDT / STBC watchdog keeper (no NDAL).
  *
- * RE finding (Ghidra decomp of libNDAL_EX.so): the stock aurora kicks the MCU
- * watchdog with a V4L2-style extended-control ioctl on /dev/ntkstbc:
- *   ioctl(fd, VIDIOC_S_EXT_CTRLS, {ctrl_class=0x0f170000, count=1,
- *        controls=[{id=0x0f170f0e, value=0}]})
- * wdt_probe confirmed /dev/ntkstbc (and /dev/ndp_hwmem) own control 0x0f170f0e.
+ * RE finding (Ghidra decomp of libNDAL_EX.so NDAL_VideoExt_STBC_FreshWDT) +
+ * on-device hold test: the stock aurora kicks the platform watchdog (kernel
+ * thread [PLAT_WDT]) with a V4L2 extended-control ioctl on /dev/video28:
+ *   ioctl(fd, 0xc0185647 /* G_EXT_CTRLS */, {ctrl_class=0x0f170000, count=1,
+ *        controls=[{id=0x0f170f0e, size=1, ptr->0}]})
  *
- * This keeper does exactly that, directly — no libNDAL, no aurora. Default is
- * probe-only (read-only QUERYCTRL). --kick loops the FreshWDT ioctl.
+ * VERIFIED: killing aurora + running this keeper on /dev/video28 keeps the TV
+ * up past the ~120s watchdog window (uptime continued 138s -> 319s). The
+ * control also "exists" on /dev/ntkstbc + /dev/ndp_hwmem, but kicking only
+ * those does NOT hold the WDT — /dev/video28 is the real STBC node.
+ *
+ * This keeper does exactly that, directly — no libNDAL, no aurora.
  *
  * Build (static):
  *   docker run --rm --network host -v "$PWD":/w -w /w ubuntu:16.04 sh -c \
@@ -26,12 +30,20 @@
 #include <sys/ioctl.h>
 
 typedef unsigned int u32;
+typedef int s32;
 
-struct v4l2_ext_control { u32 id; u32 size; u32 reserved2; union { u32 value; void *ptr; }; };
-struct v4l2_ext_controls { u32 ctrl_class; u32 count; u32 error_idx;
-                           u32 reserved[2]; struct v4l2_ext_control *controls; };
+/* v4l2_ext_control (20 bytes, standard/__packed layout). */
+struct v4l2_ext_control {
+    u32 id; u32 size; u32 reserved2[1];
+    union { s32 value; long long value64; void *ptr; };
+};
+/* v4l2_ext_controls (24 bytes, modern layout w/ request_fd). */
+struct v4l2_ext_controls {
+    u32 ctrl_class; u32 count; u32 error_idx; s32 request_fd;
+    u32 reserved[1]; struct v4l2_ext_control *controls;
+};
 
-#define VIDIOC_S_EXT_CTRLS 0xc0185647u
+#define VIDIOC_G_EXT_CTRLS 0xc0185647u   /* FreshWDT/StopWDT use this (nr 71) */
 #define STBC_FRESH_WDT     0x0f170f0eu
 #define STBC_CLASS         0x0f170000u
 
@@ -41,7 +53,7 @@ static void on_sig(int s){ (void)s; g_run = 0; }
 int main(int argc, char **argv)
 {
     int do_kick = 0, interval = 1000, max = -1;
-    const char *dev = "/dev/ntkstbc";
+    const char *dev = "/dev/video28";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--kick")) do_kick = 1;
         else if (!strcmp(argv[i], "--once")) { do_kick = 1; max = 1; }
@@ -66,7 +78,7 @@ int main(int argc, char **argv)
         c.id = STBC_FRESH_WDT; c.size = 1; c.ptr = &val;
         struct v4l2_ext_controls ec; memset(&ec, 0, sizeof(ec));
         ec.ctrl_class = STBC_CLASS; ec.count = 1; ec.controls = &c;
-        int r = ioctl(fd, VIDIOC_S_EXT_CTRLS, &ec);
+        int r = ioctl(fd, VIDIOC_G_EXT_CTRLS, &ec);
         if (r != 0) errs++;
         if (k < 5 || k % 30 == 0 || r != 0)
             printf("kick#%ld ioctl=%d errs=%ld\n", k, r, errs);
