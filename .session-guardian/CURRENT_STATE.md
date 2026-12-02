@@ -4,8 +4,9 @@
 - **Phase A boot**: `/conf/opentv_supervisor.sh` is the drop-in idtv replacement — forks stock `aurora.elf` (liveness) + `exec`s `run-otv.sh` → `otv-launcher` (OpenTV UI). Deployed via editing `/conf/opentv_payload` final exec. Crash-guard (`/conf/opentv_boot.count`) self-heals boot-loops.
 - **Native FPS → 25 FPS** (from 15): `display_gles2.c` damage-rect upload + `eglSwapInterval(1)`. Committed + pushed.
 - **Audio**: ALSA music works (`audio_alsa.c`); DSP offload `off` (kernel `EPERM` on compr START).
-- **Input**: IR via `mempatch` (ptrace hook of `aurora.elf` `FUN_00761cf8`) → `/tmp/otv_port.sock` → `input_uart.c`. Works but FRAGILE (volatile, re-applied on aurora restart).
+- **Input (T4)**: native `/dev/ttyS2` decoder + full keytable are done (`stage1/launcher/ir_probe.c` + `vestel_keys.h`, no aurora/mempatch needed). The **running launcher still uses the mempatch path** (`input_uart.c`); integrating the native decoder is the next step (task #4).
 - **Display**: Mali-G51 EGL/GLES2 on fbdev, fullscreen over aurora.
+- **Freeze recovery**: launcher touches `/tmp/otv_heartbeat` (~1/s, `OTV_HEARTBEAT`); `watchdog.sh` force-restarts on a stale (>15 s) heartbeat and escalates to reboot after 3; `recover.sh soft|hard` for manual recovery. VERIFIED with a `SIGSTOP` freeze (auto-recovered in ~17 s).
 
 ## RE findings (Ghidra 12.1.4 headless, direct — REA MCP provider is version-mismatched)
 - **WDT (T3) — RESOLVED**: `NDAL_VideoExt_STBC_FreshWDT` = `ioctl(fd, 0xc0185647 /* G_EXT_CTRLS */, {ctrl_class=0xf170000, count=1, controls=[{id=0x0f170f0e, size=1, ptr→0}]})`. **The real STBC node is `/dev/video28`** — VERIFIED on-device: killing aurora + looping this ioctl on `/dev/video28` keeps the TV up past the ~120s window (uptime 138→319s). `/dev/ntkstbc` and `/dev/ndp_hwmem` also accept the control (QUERYCTRL=0) but kicking ONLY those does NOT hold the WDT (reboots). The kernel side is the `[PLAT_WDT]` thread. `StopWDT`=ctrl 0xf170f12, `SetWDT(timeout)`=ctrl 0xf170f13 (S_EXT_CTRLS 0xc0185648, size=1+2). `wdt_native.c` now defaults to `/dev/video28`; struct is 20-byte ext_control + 24-byte ext_controls (modern V4L2, request_fd).
@@ -18,10 +19,11 @@
 - **NDAL init (libNDAL3.so)**: `Hal_Video_Init` → `Hal_Video_DrmInit` → `_hal_video_drm_kms_init` (DRM/KMS mode-set over `/dev/dri/card0`: GetResources→GetConnector→GetEncoder→SetPlaneInfo×9). This is the **display bring-up** the 45s settle waits for. Live TV = `/dev/dvb/adapter*` + `Hal_Demux_CI_Init`. Audio DSP = `/dev/snd/comprC*`.
 
 ## BLOCKED / gaps
-- **Video decode**: ✅ WIRED — `media.c` (FFmpeg) is compiled + `otv-launcher` links `libavcodec.so.58`/`libavformat`/`libswscale` (rpath `/lib/opera`); `media_stub.c` is dead code. Test file `promo.mp4` present in `/buffer/opentv-port/media`. Needs on-device playback verify.
-- **Live TV**: no NDAL video pipeline yet (tuner/HDMI → panel).
+- **Video decode**: ✅ WIRED — `media.c` (FFmpeg) is compiled + `otv-launcher` links `libavcodec.so.58`/`libavformat`/`libswscale` (rpath `/lib/opera`); `media_stub.c` is dead code. Test file `promo.mp4` present in `/buffer/opentv-port/media`. **Needs on-device playback verify** (task #2).
+- **Live TV**: no NDAL video pipeline yet (tuner/HDMI → panel). Blocked on NDAL init.
 - **Settings**: `sys.c` mock; network backend `mock`. PQ/panel/power need NDAL.
-- **NDAL init**: the shared blocker for WDT/PQ/live-TV.
+- **NDAL init**: the shared blocker for WDT/PQ/live-TV. `_hal_video_drm_kms_init` (DRM/KMS mode-set on `/dev/dri/card0`) must be replicated so OpenTV brings the panel up itself (kills the 45 s aurora settle) — task #6.
+- **Native IR/WDT integration**: `ir_probe.c` + `wdt_native.c` are standalone probes; they must be folded into the launcher (tasks #3/#4) before T6 drops aurora.
 
 ## Files touched (recent)
 - `stage1/launcher/`: aurora.c (supervisor), wdt_*.c, stbc_ctrls.c, opentv_supervisor.sh, wdt_probe/native binaries.
@@ -30,7 +32,7 @@
 - nested `open-tv-launcher`: `act.c`/`sys.c` (`g_dirty`→`scene_mark_dirty`), `main.c`/`gfx.c`/`scene.c`/`ui.h` (damage-rect).
 
 ## Git
-Pushed: main `opentv-stage1` @ 839a696; submodule `mb230-tools` @ 43c6b71; nested `open-tv-launcher` @ 46e98c7 (branch mb230-gles).
+Pushed: main `opentv-stage1` @ 4de32c1; submodule `mb230-tools` @ 3d604a4; nested `open-tv-launcher` @ 0565168 (branch mb230-gles).
 
 ## TV access
 `telnet 192.168.0.177 23` or one-shot `nc 192.168.0.177 2323` (root shell). Recovery: U-Boot USB (hold OK) + `stage1/uboot/*.scr`. Rollback: `/conf/opentv_payload.bak.preopentv`.

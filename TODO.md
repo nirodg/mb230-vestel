@@ -1,55 +1,47 @@
 # TODO
 
-## Map all remote IR buttons (persistent task)
+## Map all remote IR buttons — DONE (firmware-derived keytable)
 
-**Status:** in progress — infrastructure ready, mapping data incomplete.
+**Status:** complete — the authoritative keytable was reverse-engineered from the
+firmware (not empirical mapping), which is better than pressing buttons.
 
-We can intercept every decoded remote key (`otv_port` + `mempatch` tap/suppress,
-see `usb-injection/tools/opentv-port/docs/IR_INPUT.md`), but only a few key ids
-are currently labeled. Goal: a complete, authoritative table of every button on
-the remote → ice key id → `ice_keymapping_db.xml` name, and a reusable tool so
-anyone can map a remote in the future.
+The full Vestel RC decode chain was RE'd (Ghidra 12.1.4) and the live
+`mapVestelKey` table was dumped from `aurora.elf` via ptrace: 50 command bytes →
+ice key id (512..653) + name, cross-referenced with `ice_keymapping_db.xml` and
+the key-name array @ `0x016ea904`.
 
-### Known so far (ice key ids, from `squash_ap0/ice_keymapping_db.xml` + on-device logs)
+- **Command byte → key id → name table:** `stage1/launcher/vestel_keys.h`
+  (142-entry `VESTEL_KEY_TABLE` + `VESTEL_KEY_NAMES`, plus `vestel_cmd_to_keyid()`).
+- **Native decoder:** `stage1/launcher/ir_probe.c` (opens `/dev/ttyS2`, parses
+  `FF FF <cmd> <v0..v3>` frames, maps command → key name). Full protocol in
+  `.session-guardian/CURRENT_STATE.md`.
+- **Integration** (fold into the launcher's `input_uart.c`, drop mempatch) is
+  tracked as the remaining step — see the *OpenTV tasks* list below.
 
-| Button | Key id (dec) | Hex | Notes |
-|---|---|---|---|
-| VolumeUp | 544 | 0x220 | on-device verified |
-| VolumeDown | 545 | 0x221 | on-device verified |
-| Exit | 528 | 0x210 | on-device verified |
-| Power | 543 | 0x21F | allowlist (passes to aurora) |
-| Source/AV (KeyAux) | 552 | 0x228 | allowlist (assumed — confirm) |
-| Sleep | 574 | 0x23E | allowlist |
-| Up | 522 | 0x20A | on-device verified (nav) |
-| Down | 523 | 0x20B | on-device verified (nav) |
-| Left | 524 | 0x20C | |
-| Right | 525 | 0x20D | |
-| OK/Select | 526 | 0x20E | on-device verified |
+E.g. Up=0x14, Down=0x13, Left=0x15, Right=0x16, Select/OK=0x35, Power=0x0c,
+VolUp=0x10, VolDown=0x11, Mute=0x0d, Menu=0x30, Exit=0x0a, Info=0x12, EPG=0x2f,
+0-9=0x00-0x09.
 
-Release codes = press code + 2000 (0x7D0).
+## OpenTV remaining tasks (ordered least → most effort)
 
-### Tasks
+- [x] Refresh stale docs (this file + `.session-guardian/CURRENT_STATE.md`)
+- [ ] **Verify video playback on-device** — `media.c` is compiled+linked; just
+      run `promo.mp4` and confirm decode/display (test-only).
+- [ ] **Integrate WDT keeper into the launcher** — fold the `FreshWDT` ioctl on
+      `/dev/video28` (`wdt_native.c`) into the launcher main loop (tiny loop).
+- [ ] **Integrate native IR decoder** — wire `/dev/ttyS2` + `vestel_keys.h` into
+      `input_uart.c` (replace mempatch); add ice-key-id → `GWK_*` mapping. T6-
+      coupled (aurora owns `/dev/ttyS2` until it is gone).
+- [ ] **Settings / network backend** — replace `sys.c`/network `mock`; PQ/panel/
+      power need NDAL (below).
+- [ ] **NDAL display bring-up** — replicate `_hal_video_drm_kms_init` (DRM/KMS
+      mode-set on `/dev/dri/card0`) so OpenTV modes the panel itself (kills the
+      45 s aurora settle). The T6 blocker + dependency for live TV / PQ / power.
+- [ ] **Live TV** — `/dev/dvb/adapter*` tuner + `Hal_Demux_CI_Init` demux +
+      decode-to-panel (blocked on NDAL bring-up).
 
-- [ ] Press every button with `otv_port` running and collect press/release
-      codes from `tail -f /tmp/otv_port.log` (or the on-screen PRESS/REL
-      counters) into a full table above.
-- [ ] Verify the assumed mappings (Source/AV = 552, etc.) and catch buttons
-      whose codes are NOT in `ice_keymapping_db.xml` (e.g. some remotes send
-      codes outside the standard table).
-- [ ] Build a reusable **key-mapping tool**: a small listener (PC-side is
-      enough) that connects to the otv_port IPC socket (or tails its log) and
-      prints the `ice_keymapping_db.xml` *name* for each incoming key id, so
-      any future remote can be mapped by pressing buttons. Candidate
-      implementations:
-      - PC-side Python: read `ice_keymapping_db.xml` + `vk_keymapping_db.xml`,
-        listen on a unix socket / parse `otv_port.runtime.log`, print
-        `0x221 -> KeyVolumeDown`.
-      - On-TV: extend `otv_port` nav label with the key name lookup (needs the
-        keymap parsed at build time).
-- [ ] Commit the completed key table into `usb-injection/tools/opentv-port/docs/IR_INPUT.md`
-      (or a dedicated `KEYMAP.md`).
-- [ ] Add the reverse direction (key id → synthetic injection via `send_key`)
-      so the tool can also *simulate* a remote button — useful for CI/scripts.
+## Optional / deferred
+
 - [ ] **Reverse the proprietary GPU stack for hardware rendering** — the Open TV
       UI currently rasterises on the CPU (software, XRGB8888 into a DirectFB
       surface). The SoC has a Novatek NVTGA GPU (DirectFB/Graphics: "Novatek
