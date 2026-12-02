@@ -27,7 +27,7 @@
 
 typedef unsigned int u32;
 
-struct v4l2_ext_control { u32 id; u32 size; u32 reserved2; u32 value; };
+struct v4l2_ext_control { u32 id; u32 size; u32 reserved2; union { u32 value; void *ptr; }; };
 struct v4l2_ext_controls { u32 ctrl_class; u32 count; u32 error_idx;
                            u32 reserved[2]; struct v4l2_ext_control *controls; };
 
@@ -59,8 +59,11 @@ int main(int argc, char **argv)
 
     long k = 0, errs = 0;
     while (g_run && (max < 0 || k < max)) {
+        /* FreshWDT is a size=1 pointer control (points to a zero byte), per
+         * the libNDAL_EX decomp — not a scalar value control. */
+        unsigned char val = 0;
         struct v4l2_ext_control c; memset(&c, 0, sizeof(c));
-        c.id = STBC_FRESH_WDT;
+        c.id = STBC_FRESH_WDT; c.size = 1; c.ptr = &val;
         struct v4l2_ext_controls ec; memset(&ec, 0, sizeof(ec));
         ec.ctrl_class = STBC_CLASS; ec.count = 1; ec.controls = &c;
         int r = ioctl(fd, VIDIOC_S_EXT_CTRLS, &ec);
