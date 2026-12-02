@@ -8,8 +8,13 @@
 - **Display**: Mali-G51 EGL/GLES2 on fbdev, fullscreen over aurora.
 
 ## RE findings (Ghidra 12.1.4 headless, direct — REA MCP provider is version-mismatched)
-- **WDT (T3)**: stock kicks it via `ioctl(/dev/ntkstbc, VIDIOC_S_EXT_CTRLS 0xc0185647, {ctrl_class=0xf170000, ctrl id=0x0f170f0e})` (from `libNDAL_EX.so`). Native ioctl returns 0 but does NOT hold the WDT (TV reboots ~120s after aurora kill) — STBC `QUERYCTRL` is a stub; exact control encoding/device still unknown.
-- **IR (T4)**: decode chain mapped — `DEV_Uart_GetKey` (FIFO pop) → `FUN_00761880` (protocol→command/address) → `mapVestelKey` (654-entry cmd→key table) → `FUN_00761cf8` (dispatch). Remaining unknown: the raw UART reader `libdirectfb_nvt_uart_ir.so` (`/dev/ttyS2` → protocol/raw).
+- **WDT (T3)**: stock kicks it via `ioctl(fd, VIDIOC_S_EXT_CTRLS 0xc0185647, {ctrl_class=0xf170000, ctrl id=0x0f170f0e, size=1, ptr→byte0})`. `libNDAL_EX.so` `NDAL_VideoExt_OpenDevice` opens **`/dev/video%i`** (only device-path format string in the lib) and stores the fd; the STBC functions send the ioctl on that fd. BUT: QUERYCTRL of 0xf170f0e on every `/dev/video*` node returns EINVAL, while `/dev/ntkstbc`+`/dev/ndp_hwmem` return OK-with-empty-data (stub). Native `S_EXT_CTRLS` on `/dev/ntkstbc` returns 0 but does NOT hold the WDT (TV rebooted ~120s after aurora kill, twice). **Still open: which exact `/dev/videoN` owns the real control, and whether `SetWDT`(0xf170f13) must run first.**
+- **IR (T4) — FULLY RE'd**: protocol =
+  - `open("/dev/ttyS2", O_RDWR)`, serial `c_cflag=0x18b2` = 115200 8N1 CLOCAL CREAD.
+  - frames `FF FF <cmd> <4-byte BE value>`; `cmd='P'`(0x50)=press, `'^'`(0x5e)=release.
+  - `FUN_00761880(protocol=1, raw)`: `command = raw&0xff`, `address = (raw>>8)&0xff`.
+  - `mapVestelKey(command)` → key id; its table is **runtime-built** (pointer 0x18768ec → `.bss`), i.e. populated from `ice_keymapping_db.xml` (KeyString→KeyValue; KeyValue=key id, e.g. VolumeUp=544, Exit=528). So a native decoder reads `/dev/ttyS2` + parses frames + maps via the XML — no aurora/mempatch.
+- **NDAL init (libNDAL3.so)**: `Hal_Video_Init` → `Hal_Video_DrmInit` → `_hal_video_drm_kms_init` (DRM/KMS mode-set over `/dev/dri/card0`: GetResources→GetConnector→GetEncoder→SetPlaneInfo×9). This is the **display bring-up** the 45s settle waits for. Live TV = `/dev/dvb/adapter*` + `Hal_Demux_CI_Init`. Audio DSP = `/dev/snd/comprC*`.
 
 ## BLOCKED / gaps
 - **Video decode**: ✅ WIRED — `media.c` (FFmpeg) is compiled + `otv-launcher` links `libavcodec.so.58`/`libavformat`/`libswscale` (rpath `/lib/opera`); `media_stub.c` is dead code. Test file `promo.mp4` present in `/buffer/opentv-port/media`. Needs on-device playback verify.
