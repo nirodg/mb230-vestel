@@ -25,9 +25,9 @@ VolUp=0x10, VolDown=0x11, Mute=0x0d, Menu=0x30, Exit=0x0a, Info=0x12, EPG=0x2f,
 ## OpenTV remaining tasks (ordered least → most effort)
 
 - [x] Refresh stale docs (this file + `.session-guardian/CURRENT_STATE.md`)
-- [ ] **Verify video playback on-device** — `media.c` is compiled+linked; just
+- [x] **Verify video playback on-device** — `media.c` is compiled+linked; just
       run `promo.mp4` and confirm decode/display (test-only).
-- [ ] **Integrate WDT keeper into the launcher** — fold the `FreshWDT` ioctl on
+- [x] **Integrate WDT keeper into the launcher** — fold the `FreshWDT` ioctl on
       `/dev/video28` (`wdt_native.c`) into the launcher main loop (tiny loop).
 - [ ] **Integrate native IR decoder** — wire `/dev/ttyS2` + `vestel_keys.h` into
       `input_uart.c` (replace mempatch); add ice-key-id → `GWK_*` mapping. T6-

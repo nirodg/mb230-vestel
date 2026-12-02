@@ -19,11 +19,11 @@
 - **NDAL init (libNDAL3.so)**: `Hal_Video_Init` → `Hal_Video_DrmInit` → `_hal_video_drm_kms_init` (DRM/KMS mode-set over `/dev/dri/card0`: GetResources→GetConnector→GetEncoder→SetPlaneInfo×9). This is the **display bring-up** the 45s settle waits for. Live TV = `/dev/dvb/adapter*` + `Hal_Demux_CI_Init`. Audio DSP = `/dev/snd/comprC*`.
 
 ## BLOCKED / gaps
-- **Video decode**: ✅ WIRED — `media.c` (FFmpeg) is compiled + `otv-launcher` links `libavcodec.so.58`/`libavformat`/`libswscale` (rpath `/lib/opera`); `media_stub.c` is dead code. Test file `promo.mp4` present in `/buffer/opentv-port/media`. **Needs on-device playback verify** (task #2).
+- **Video decode**: ✅ WIRED + VERIFIED — `media.c` (FFmpeg) is compiled + `otv-launcher` links `libavcodec.so.58`/`libavformat`/`libswscale` (rpath `/vendor/lib/opera`); `video_decode_test.c` decodes `promo.mp4` on-device (codec=h264 480x270, DECODE OK). Full in-UI playback (decode+render+audio) still unverified.
 - **Live TV**: no NDAL video pipeline yet (tuner/HDMI → panel). Blocked on NDAL init.
 - **Settings**: `sys.c` mock; network backend `mock`. PQ/panel/power need NDAL.
 - **NDAL init**: the shared blocker for WDT/PQ/live-TV. `_hal_video_drm_kms_init` (DRM/KMS mode-set on `/dev/dri/card0`) must be replicated so OpenTV brings the panel up itself (kills the 45 s aurora settle) — task #6.
-- **Native IR/WDT integration**: `ir_probe.c` + `wdt_native.c` are standalone probes; they must be folded into the launcher (tasks #3/#4) before T6 drops aurora.
+- **Native IR/WDT integration**: ✅ WDT DONE — the launcher now kicks the platform WDT itself (`gw_wdt_kick()` → STBC FreshWDT on `/dev/video28`, ~1/s from `main.c`'s keepalive; verified "wdt: /dev/video28 opened"). IR still to integrate (`ir_probe.c`/`vestel_keys.h` → `input_uart.c`, drop mempatch) — task #4.
 
 ## Files touched (recent)
 - `stage1/launcher/`: aurora.c (supervisor), wdt_*.c, stbc_ctrls.c, opentv_supervisor.sh, wdt_probe/native binaries.
