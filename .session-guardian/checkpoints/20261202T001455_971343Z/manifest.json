@@ -1,0 +1,54 @@
+{
+  "activity": {
+    "trigger": "manual"
+  },
+  "created_at": "2026-12-02T00:14:56+00:00",
+  "files": [
+    {
+      "file": "PROJECT.md",
+      "sha256": "a33662ef815dc8e0e948d6089ea056c003027f6cd6de36c8e6948100d7bdad21",
+      "size": 1262
+    },
+    {
+      "file": "SCOPE.md",
+      "sha256": "06967e121e13c3d8d14bec2757e2682a58c8e69f50ca958682477911a7bdf03f",
+      "size": 734
+    },
+    {
+      "file": "ARCHITECTURE.md",
+      "sha256": "cc2cae3ad82a6c6caa52a8eeb85be7137f73ef883cbe7471d57e74d27dbbc2ee",
+      "size": 257
+    },
+    {
+      "file": "DECISIONS.md",
+      "sha256": "cd013f2dd56ab6d58fb3a6949a8b7c7de702708fb0c79ed86d6a242cbfd3733c",
+      "size": 195
+    },
+    {
+      "file": "CURRENT_STATE.md",
+      "sha256": "477f222c52e34a1fc26a47b92e2029a807d05158a2a3a6cc0b27c06805ab825e",
+      "size": 2761
+    },
+    {
+      "file": "SESSION_LOG.md",
+      "sha256": "7e78c9379eecdd995b35e5301580988edc86ad35715eb610cf61f791d4018689",
+      "size": 243
+    },
+    {
+      "file": "NEXT_STEPS.md",
+      "sha256": "69c4aff60939f84b8f971b35838a2e04985f5550322bf30716f72a9ec7175d98",
+      "size": 1483
+    }
+  ],
+  "format_version": 2,
+  "git": {
+    "branch": "opentv-stage1",
+    "head": "839a69639563661cf67581ebe5f10c06d85e7613",
+    "status": "?? .session-guardian/\n?? AVAILABLE_BINARIES.md\n?? SETTINGS_DB_ANALYSIS.md\n?? SHELL_SCRIPTS.md\n?? stage1/launcher/stbc_ctrls\n?? stage1/launcher/wdt_keeper\n?? stage1/launcher/wdt_native\n?? stage1/launcher/wdt_probe\n?? usb_backup/"
+  },
+  "id": "20261202T001455_971343Z",
+  "missing": [],
+  "project": "/media/dorin/more_data1/work/mb230-vestel",
+  "project_id": "99456a22-613f-4a10-a933-d2567d939e33",
+  "tool_version": "0.3.0"
+}

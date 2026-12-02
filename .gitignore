@@ -55,6 +55,24 @@ stage1/launcher/opentv_launcher
 stage1/launcher/opentv_fbshow
 *.o
 
+# ARM static probe binaries built from the .c sources (no extension)
+stage1/launcher/alsa_mute
+stage1/launcher/dump_mem
+stage1/launcher/ir_probe
+stage1/launcher/stbc_ctrls
+stage1/launcher/wdt_find
+stage1/launcher/wdt_keeper
+stage1/launcher/wdt_multi
+stage1/launcher/wdt_native
+stage1/launcher/wdt_probe
+
+# USB dumps / firmware backups (1.3G, contain device secrets)
+usb_backup/
+
+# Backup folders (e.g. old USB data dumps/images copied locally)
+backup_old_data/
+**/backup_old_data/
+
 # BYO vendor blobs — NEVER commit proprietary device libraries.
 # OpenTV ships only original code; porters supply their own TV's libs.
 *.so
