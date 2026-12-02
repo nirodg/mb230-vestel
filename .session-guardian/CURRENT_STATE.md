@@ -4,7 +4,7 @@
 - **Phase A boot**: `/conf/opentv_supervisor.sh` is the drop-in idtv replacement — forks stock `aurora.elf` (liveness) + `exec`s `run-otv.sh` → `otv-launcher` (OpenTV UI). Deployed via editing `/conf/opentv_payload` final exec. Crash-guard (`/conf/opentv_boot.count`) self-heals boot-loops.
 - **Native FPS → 25 FPS** (from 15): `display_gles2.c` damage-rect upload + `eglSwapInterval(1)`. Committed + pushed.
 - **Audio**: ALSA music works (`audio_alsa.c`); DSP offload `off` (kernel `EPERM` on compr START).
-- **Input (T4)**: native `/dev/ttyS2` decoder + full keytable are done (`stage1/launcher/ir_probe.c` + `vestel_keys.h`, no aurora/mempatch needed). The **running launcher still uses the mempatch path** (`input_uart.c`); integrating the native decoder is the next step (task #4).
+- **Input (T4)**: native `/dev/ttyS2` decoder + full keytable are done and **integrated** — `input_uart.c` is now dual-mode via `device.conf [input] backend`: `mempatch` (Phase A default, read decoded keys from aurora via the mempatch socket) or `uart` (T6, open `/dev/ttyS2` directly, parse `FF FF <cmd> <v0..v3>`, map via `vestel_keys.h`). VERIFIED native mode: aurora killed + `backend=uart` → launcher logs "input native (/dev/ttyS2, 115200 8N1)", holds the WDT itself (0 kick failures, no reboot over 130s).
 - **Display**: Mali-G51 EGL/GLES2 on fbdev, fullscreen over aurora.
 - **Freeze recovery**: launcher touches `/tmp/otv_heartbeat` (~1/s, `OTV_HEARTBEAT`); `watchdog.sh` force-restarts on a stale (>15 s) heartbeat and escalates to reboot after 3; `recover.sh soft|hard` for manual recovery. VERIFIED with a `SIGSTOP` freeze (auto-recovered in ~17 s).
 
@@ -23,7 +23,7 @@
 - **Live TV**: no NDAL video pipeline yet (tuner/HDMI → panel). Blocked on NDAL init.
 - **Settings**: `sys.c` mock; network backend `mock`. PQ/panel/power need NDAL.
 - **NDAL init**: the shared blocker for WDT/PQ/live-TV. `_hal_video_drm_kms_init` (DRM/KMS mode-set on `/dev/dri/card0`) must be replicated so OpenTV brings the panel up itself (kills the 45 s aurora settle) — task #6.
-- **Native IR/WDT integration**: ✅ WDT DONE — the launcher now kicks the platform WDT itself (`gw_wdt_kick()` → STBC FreshWDT on `/dev/video28`, ~1/s from `main.c`'s keepalive; verified "wdt: /dev/video28 opened"). IR still to integrate (`ir_probe.c`/`vestel_keys.h` → `input_uart.c`, drop mempatch) — task #4.
+- **Native IR/WDT integration**: ✅ DONE — both are now in the launcher. WDT: `gw_wdt_kick()` → STBC FreshWDT on `/dev/video28`, ~1/s from `main.c`'s keepalive. IR: dual-mode `input_uart.c` (`mempatch` socket for Phase A, native `/dev/ttyS2` for T6). With aurora killed + `backend=uart`, the launcher reads the UART natively and holds the WDT itself — only the display bring-up (NDAL) still depends on aurora.
 
 ## Files touched (recent)
 - `stage1/launcher/`: aurora.c (supervisor), wdt_*.c, stbc_ctrls.c, opentv_supervisor.sh, wdt_probe/native binaries.

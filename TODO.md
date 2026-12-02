@@ -29,7 +29,7 @@ VolUp=0x10, VolDown=0x11, Mute=0x0d, Menu=0x30, Exit=0x0a, Info=0x12, EPG=0x2f,
       run `promo.mp4` and confirm decode/display (test-only).
 - [x] **Integrate WDT keeper into the launcher** — fold the `FreshWDT` ioctl on
       `/dev/video28` (`wdt_native.c`) into the launcher main loop (tiny loop).
-- [ ] **Integrate native IR decoder** — wire `/dev/ttyS2` + `vestel_keys.h` into
+- [x] **Integrate native IR decoder** — wire `/dev/ttyS2` + `vestel_keys.h` into
       `input_uart.c` (replace mempatch); add ice-key-id → `GWK_*` mapping. T6-
       coupled (aurora owns `/dev/ttyS2` until it is gone).
 - [ ] **Settings / network backend** — replace `sys.c`/network `mock`; PQ/panel/
