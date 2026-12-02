@@ -1,16 +1,16 @@
-/* stage1/launcher/ir_probe.c — native IR decoder (Vestel MB230), T4.
+/* stage1/launcher/ir_probe.c — native IR decoder (Vestel MB230), T4/T6.
  *
- * RE-derived protocol (Ghidra 12.1.4, aurora.elf):
+ * RE-derived protocol (Ghidra 12.1.4, aurora.elf), fully mapped:
  *   - open("/dev/ttyS2", O_RDWR), serial c_cflag = 0x18b2 = 115200 8N1 CLOCAL CREAD
- *   - frames:  FF FF <cmd> <b3 b4 b5 b6>   (4-byte big-endian RC value)
+ *   - frame:  FF FF <cmd> <v0 v1 v2 v3>   (7 bytes; 4-byte big-endian RC value)
  *     cmd = 'P'(0x50) = press, '^'(0x5e) = release
- *   - FUN_00761880(protocol=1, raw): command = raw & 0xff, address = (raw>>8) & 0xff
- *   - mapVestelKey(command) -> key id  (table built at runtime from the Vestel
- *     RC key layout — TODO: dump the 654-entry table and add the lookup)
+ *   - raw = v0<<24 | v1<<16 | v2<<8 | v3
+ *     command byte = raw & 0xff = v3      (mapVestelKey input)
+ *     address      = (raw>>8) & 0xff = v2
+ *   - key id = lookup(command) via vestel_keys.h (live dump of the 0x18768ec table)
  *
- * This probe parses frames and prints the raw command + address so the protocol
- * can be validated on-device. It is for T6 (no stock aurora): it must own
- * /dev/ttyS2, so it cannot run alongside aurora's UART reader.
+ * For T6 (no stock aurora): it must own /dev/ttyS2, so it cannot run alongside
+ * aurora's UART reader. Under Phase A it is a probe only (build + run manually).
  *
  * Build (static):
  *   docker run --rm --network host -v "$PWD":/w -w /w ubuntu:16.04 sh -c \
@@ -25,6 +25,7 @@
 #include <unistd.h>
 #include <termios.h>
 #include <errno.h>
+#include "vestel_keys.h"
 
 static int open_uart(const char *dev)
 {
@@ -43,45 +44,41 @@ static int open_uart(const char *dev)
     return fd;
 }
 
-/* decode the 4-byte big-endian value -> command + address (protocol 1) */
-static void decode_raw(unsigned int raw, unsigned int *cmd, unsigned int *addr)
-{
-    *cmd = raw & 0xff;
-    *addr = (raw >> 8) & 0xff;
-}
-
 int main(int argc, char **argv)
 {
     const char *dev = argc > 1 ? argv[1] : "/dev/ttyS2";
     int fd = open_uart(dev);
     if (fd < 0) return 1;
 
-    unsigned char buf[16];
-    int pos = 0;
     unsigned char frame[8];
+    int pos = 0;
     printf("reading %s ... (press remote keys)\n", dev);
     while (1) {
         unsigned char c;
         ssize_t n = read(fd, &c, 1);
         if (n <= 0) continue;
-        /* wait for the FF FF start */
+
+        /* wait for the FF FF start delimiter */
         if (pos < 2) {
             if (c == 0xff) { frame[pos++] = c; }
             else pos = 0;
             continue;
         }
         frame[pos++] = c;
-        if (pos >= 6) {  /* FF FF <cmd> <b3 b4 b5 b6> */
-            unsigned char cmd = frame[2];
+        if (pos >= 7) {  /* FF FF <cmd> <v0 v1 v2 v3> */
+            unsigned char kind = frame[2];
             unsigned int raw = ((unsigned int)frame[3] << 24) |
                                ((unsigned int)frame[4] << 16) |
                                ((unsigned int)frame[5] << 8) |
                                ((unsigned int)frame[6]);
-            unsigned int kcmd, kaddr;
-            decode_raw(raw, &kcmd, &kaddr);
-            printf("%s  raw=0x%08x  cmd=0x%02x  addr=0x%02x  (key id: TODO mapVestelKey)\n",
-                   cmd == 'P' ? "PRESS " : (cmd == '^' ? "RELEASE" : "other "),
-                   raw, kcmd, kaddr);
+            unsigned char kcmd = raw & 0xff;         /* command byte */
+            unsigned char kaddr = (raw >> 8) & 0xff; /* address */
+            int keyid = vestel_cmd_to_keyid(kcmd);
+            printf("%s  raw=0x%08x  cmd=0x%02x  addr=0x%02x  -> %s (keyid %d)\n",
+                   kind == 'P' ? "PRESS " : (kind == '^' ? "RELEASE" : "other "),
+                   raw, kcmd, kaddr,
+                   keyid >= 0 ? vestel_keyid_to_name(keyid) : "UNKNOWN",
+                   keyid);
             fflush(stdout);
             pos = 0;
         }

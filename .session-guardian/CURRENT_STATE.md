@@ -9,11 +9,12 @@
 
 ## RE findings (Ghidra 12.1.4 headless, direct — REA MCP provider is version-mismatched)
 - **WDT (T3)**: stock kicks it via `ioctl(fd, VIDIOC_S_EXT_CTRLS 0xc0185647, {ctrl_class=0xf170000, ctrl id=0x0f170f0e, size=1, ptr→byte0})`. `libNDAL_EX.so` `NDAL_VideoExt_OpenDevice` opens **`/dev/video%i`** (only device-path format string in the lib) and stores the fd; the STBC functions send the ioctl on that fd. BUT: QUERYCTRL of 0xf170f0e on every `/dev/video*` node returns EINVAL, while `/dev/ntkstbc`+`/dev/ndp_hwmem` return OK-with-empty-data (stub). Native `S_EXT_CTRLS` on `/dev/ntkstbc` returns 0 but does NOT hold the WDT (TV rebooted ~120s after aurora kill, twice). **Still open: which exact `/dev/videoN` owns the real control, and whether `SetWDT`(0xf170f13) must run first.**
-- **IR (T4) — FULLY RE'd**: protocol =
+- **IR (T4) — FULLY RE'd + keytable extracted**: decode chain (complete) =
   - `open("/dev/ttyS2", O_RDWR)`, serial `c_cflag=0x18b2` = 115200 8N1 CLOCAL CREAD.
-  - frames `FF FF <cmd> <4-byte BE value>`; `cmd='P'`(0x50)=press, `'^'`(0x5e)=release.
-  - `FUN_00761880(protocol=1, raw)`: `command = raw&0xff`, `address = (raw>>8)&0xff`.
-  - `mapVestelKey(command)` → key id; its table is **runtime-built** (pointer 0x18768ec → `.bss`), i.e. populated from `ice_keymapping_db.xml` (KeyString→KeyValue; KeyValue=key id, e.g. VolumeUp=544, Exit=528). So a native decoder reads `/dev/ttyS2` + parses frames + maps via the XML — no aurora/mempatch.
+  - frame `FF FF <cmd> <v0 v1 v2 v3>` (7 bytes); `cmd='P'`(0x50)=press, `'^'`(0x5e)=release.
+  - `raw = v0<<24|v1<<16|v2<<8|v3`; `command = raw&0xff = v3`; `address = (raw>>8)&0xff = v2`.
+  - `mapVestelKey(command)` → key id (512..653) or 753. Table `uint16_t[654]` @ **0x18768ec** (`.bss`), populated at runtime by `_profileloadkeydefinitions` (0x761580): `memset(0xff,1308)` then `table[key] = reverse_byte(Profile_GetRemoteControllerCode(name))` for key 512..653 (142 keys; name array @ 0x016ea904). `reverse_byte` (0x7613cc) = 8-bit bit-reversal. `Profile_GetRemoteControllerCode` (0xc34c88) = `sprintf("RemoteControl/%s",name)` → `getProfile("hwprofile", ...)`.
+  - **Live table dumped** via ptrace (`dump_mem 1829 0x18768ec 1308`) → 50 non-0xff command bytes. Full command→key table is in `stage1/launcher/vestel_keys.h` (command byte → key id + name). E.g. Up=0x14, Down=0x13, Left=0x15, Right=0x16, Select/OK=0x35, Power=0x0c, VolUp=0x10, VolDown=0x11, Mute=0x0d, Menu=0x30, Exit=0x0a, Info=0x12, EPG=0x2f, 0-9=0x00-0x09. Native decoder (`ir_probe.c` + `vestel_keys.h`) is complete — no aurora/mempatch needed.
 - **NDAL init (libNDAL3.so)**: `Hal_Video_Init` → `Hal_Video_DrmInit` → `_hal_video_drm_kms_init` (DRM/KMS mode-set over `/dev/dri/card0`: GetResources→GetConnector→GetEncoder→SetPlaneInfo×9). This is the **display bring-up** the 45s settle waits for. Live TV = `/dev/dvb/adapter*` + `Hal_Demux_CI_Init`. Audio DSP = `/dev/snd/comprC*`.
 
 ## BLOCKED / gaps
